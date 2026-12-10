@@ -1,9 +1,9 @@
-alert("ICH BIN DIE RICHTIGE APPJS");
-
-const supabase = window.supabase.createClient(
+const sbClient = window.supabase.createClient(
     "https://fpcwvnnwxglrsyjzbfym.supabase.co",
     "sb_publishable__ueS26CIlmjKQ2ywXfShPw_I4Z7whEU"
 );
+
+const DEADLINE = new Date("2026-12-25T00:00:00+01:00");
 
 let currentUser = {
     id: 1,
@@ -21,8 +21,8 @@ async function init() {
         return;
 
     await loadPlayers();
-
     await loadGuesses();
+    await loadStats();
 
     document.getElementById(
         "username"
@@ -30,13 +30,14 @@ async function init() {
         `Hallo ${currentUser.name}`;
 
     createDoors();
+    renderAllStats();
     updateProgress();
 }
 
 async function loadPlayers() {
 
     const { data } =
-        await supabase
+        await sbClient
             .from("players")
             .select("*")
             .order("name");
@@ -47,7 +48,7 @@ async function loadPlayers() {
 async function loadGuesses() {
 
     const { data } =
-        await supabase
+        await sbClient
             .from("guesses")
             .select("*")
             .eq(
@@ -55,32 +56,26 @@ async function loadGuesses() {
                 currentUser.id
             );
 
-    data.forEach(g => {
-        userGuesses[g.door] =
-            g.guessed_player_id;
-    });
+    if (data)
+        data.forEach(g => {
+            userGuesses[g.door] =
+                g.guessed_player_id;
+        });
 }
 
 async function loadCurrentUser() {
 
     console.log("Suche User", token);
 
-    const { data, error } =
-        await supabase
+    const result =
+        await sbClient
             .from("players")
             .select("*")
-            .eq("token", token)
-            .single();
+            .eq("token", token);
 
-    console.log(data);
-    console.log(error);
+    console.log(result);
 
-    if (error) {
-        alert("Ungültiger Link");
-        return null;
-    }
-
-    return data;
+    return result.data?.[0];
 }
 
 async function saveGuess(
@@ -90,35 +85,91 @@ async function saveGuess(
 ) {
 
     const { error } =
-        await supabase
+        await sbClient
             .from("guesses")
             .upsert({
                 player_id: playerId,
                 door: door,
                 guessed_player_id:
                     guessedPlayerId
-            });
+            },
+                { onConflict: "player_id,door" }
+            );
 
     if (error) {
         console.error(error);
     }
 }
 
-const doorStats = {
-    5: [
-        { name: "Max", votes: 5 },
-        { name: "Tom", votes: 3 },
-        { name: "Lisa", votes: 1 }
-    ],
-    6: [
-        { name: "Anna", votes: 4 },
-        { name: "Max", votes: 2 }
-    ],
-    7: [
-        { name: "Lisa", votes: 6 },
-        { name: "Tom", votes: 2 }
-    ]
-};
+let doorStats = {};
+
+async function loadStats() {
+
+    const { data, error } =
+        await sbClient
+            .from("guesses")
+            .select("door, guessed_player_id");
+
+    if (error) {
+        console.error(error);
+        return;
+    }
+
+    const playerNames =
+        Object.fromEntries(
+            players.map(p => [p.id, p.name])
+        );
+
+    // door -> { playerId: anzahl }
+    const counts = {};
+
+    data.forEach(g => {
+        counts[g.door] ??= {};
+        counts[g.door][g.guessed_player_id] =
+            (counts[g.door][g.guessed_player_id] || 0) + 1;
+    });
+
+    doorStats = {};
+
+    for (const [door, perPlayer] of Object.entries(counts)) {
+        doorStats[door] =
+            Object.entries(perPlayer)
+                .map(([id, votes]) => ({
+                    name: playerNames[id] ?? "?",
+                    votes
+                }))
+                .sort((a, b) =>
+                    b.votes - a.votes ||
+                    a.name.localeCompare(b.name)
+                );
+    }
+}
+
+function renderStats(door) {
+
+    const el = document.getElementById(`stats-${door}`);
+
+    if (!el) return;
+
+    const stats = doorStats[door] || [];
+
+    el.innerHTML = stats.length
+        ? stats.map(stat => `
+            <div class="stat-row">
+                <span class="stat-name">${stat.name}</span>
+                <span class="stat-value">
+                    ${stat.votes} ${stat.votes === 1 ? "Stimme" : "Stimmen"}
+                </span>
+            </div>
+        `).join("")
+        : `<div class="stat-row">Noch keine Tipps</div>`;
+}
+
+function renderAllStats() {
+    for (let door = 5; door <= 24; door++) {
+        renderStats(door);
+    }
+}
 
 const token =
     new URLSearchParams(
@@ -231,6 +282,32 @@ function createDoors() {
             });
 
         });
+    document.querySelectorAll("select").forEach(select => {
+        const saved = userGuesses[select.dataset.door];
+        if (saved) {
+            select.value = String(saved);
+        }
+    });
+
+    checkDuplicates();
+
+    if (isLocked()) {
+        document.querySelectorAll("select").forEach(select => {
+            select.disabled = true;
+        });
+
+        const banner = document.createElement("div");
+        banner.className = "lock-banner";
+        banner.textContent =
+            "🔒 Die Tipprunde ist beendet, Tipps können nicht mehr geändert werden.";
+        container.before(banner);
+
+        const btn = document.createElement("button");
+        btn.className = "results-btn";
+        btn.textContent = "🏆 Auswertung anzeigen";
+        btn.addEventListener("click", showResults);
+        container.before(btn);
+    }
 }
 
 async function handleGuessChanged(event) {
@@ -240,6 +317,11 @@ async function handleGuessChanged(event) {
 
     const value =
         event.target.value;
+
+    if (isLocked()) {
+        event.target.disabled = true;
+        return;
+    }
 
     if (value) {
 
@@ -252,12 +334,18 @@ async function handleGuessChanged(event) {
         );
 
     } else {
-
         delete userGuesses[door];
+        await sbClient
+            .from("guesses")
+            .delete()
+            .eq("player_id", currentUser.id)
+            .eq("door", Number(door));
     }
 
     updateProgress();
     checkDuplicates();
+    await loadStats();
+    renderAllStats();
 }
 
 function updateProgress() {
@@ -326,4 +414,129 @@ function checkDuplicates() {
                 warning.style.display = "block";
             }
         });
+}
+
+function isLocked() {
+    return new Date() >= DEADLINE;
+}
+
+async function loadResults() {
+
+    const [solRes, guessRes] = await Promise.all([
+        sbClient.from("solutions").select("door, player_id"),
+        sbClient.from("guesses").select("player_id, door, guessed_player_id")
+    ]);
+
+    if (solRes.error || guessRes.error) {
+        console.error(solRes.error || guessRes.error);
+        return null;
+    }
+
+    const solutions = {};
+    solRes.data.forEach(s => solutions[s.door] = s.player_id);
+
+    const guesses = guessRes.data;
+    const names = Object.fromEntries(players.map(p => [p.id, p.name]));
+
+    // Treffer pro Spieler (auch 0)
+    const scores = {};
+    players.forEach(p => scores[p.id] = 0);
+
+    guesses.forEach(g => {
+        if (solutions[g.door] === g.guessed_player_id) {
+            scores[g.player_id] = (scores[g.player_id] || 0) + 1;
+        }
+    });
+
+    const ranking = Object.entries(scores)
+        .map(([id, correct]) => ({ name: names[id] ?? "?", correct }))
+        .sort((a, b) => b.correct - a.correct || a.name.localeCompare(b.name));
+
+    // Meine Treffer
+    const myCorrectDoors = guesses
+        .filter(g =>
+            g.player_id === currentUser.id &&
+            solutions[g.door] === g.guessed_player_id)
+        .map(g => g.door)
+        .sort((a, b) => a - b);
+
+    // Meine Türchen: wer hat mich erkannt?
+    const myDoors = Object.entries(solutions)
+        .filter(([, pid]) => pid === currentUser.id)
+        .map(([door]) => {
+            const door_n = Number(door);
+            const guessers = guesses
+                .filter(g => g.door === door_n && g.guessed_player_id === currentUser.id)
+                .map(g => names[g.player_id] ?? "?");
+            return { door: door_n, guessers };
+        });
+
+    return {
+        solved: Object.keys(solutions).length,
+        myCorrectDoors,
+        myDoors,
+        ranking
+    };
+}
+
+async function showResults() {
+
+    const r = await loadResults();
+
+    if (!r) {
+        alert("Auswertung konnte nicht geladen werden.");
+        return;
+    }
+
+    if (r.solved === 0) {
+        alert("Die Auflösung ist noch nicht eingetragen. Schau später nochmal vorbei! 🎄");
+        return;
+    }
+
+    const top = r.ranking[0].correct;
+    const winners = r.ranking.filter(p => p.correct === top).map(p => p.name);
+
+    const myDoorsHtml = r.myDoors.length
+        ? r.myDoors.map(d => `
+            <li>Türchen ${d.door}: ${d.guessers.length
+                ? `${d.guessers.length} richtig (${d.guessers.join(", ")})`
+                : "niemand hat dich erkannt"
+            }</li>`).join("")
+        : "<li>Du stehst hinter keinem aufgelösten Türchen.</li>";
+
+    const rankingHtml = r.ranking.map(p => `
+        <li class="${p.correct === top ? "winner" : ""}">
+            ${p.name}: ${p.correct}
+        </li>`).join("");
+
+    const overlay = document.createElement("div");
+    overlay.className = "modal-overlay";
+    overlay.innerHTML = `
+        <div class="modal">
+            <button class="modal-close" aria-label="Schließen">✕</button>
+            <h2>🏆 Auswertung</h2>
+            <p class="muted">${r.solved} von 20 Türchen aufgelöst${r.solved < 20 ? " (vorläufig)" : ""}</p>
+
+            <h3>Meine Statistik</h3>
+            <p><strong>${r.myCorrectDoors.length}</strong> von ${r.solved} richtig
+               ${r.myCorrectDoors.length
+            ? `(Türchen ${r.myCorrectDoors.join(", ")})`
+            : ""}</p>
+
+            <h3>Wer hat mich erraten?</h3>
+            <ul>${myDoorsHtml}</ul>
+
+            <h3>Rangliste</h3>
+            <p>Beste${winners.length > 1 ? "n" : "r"}: <strong>${winners.join(", ")}</strong> mit ${top} Treffern</p>
+            <ol class="ranking">${rankingHtml}</ol>
+        </div>
+    `;
+
+    overlay.addEventListener("click", e => {
+        if (e.target === overlay || e.target.classList.contains("modal-close")) {
+            overlay.remove();
+        }
+    });
+
+    document.body.appendChild(overlay);
 }
