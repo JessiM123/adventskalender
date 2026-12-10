@@ -5,11 +5,6 @@ const sbClient = window.supabase.createClient(
 
 const DEADLINE = new Date("2026-12-25T00:00:00+01:00");
 
-let currentUser = {
-    id: 1,
-    name: "Jessica"
-};
-
 let players = [];
 
 async function init() {
