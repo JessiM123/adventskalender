@@ -333,8 +333,8 @@ function createDoors() {
             const el = document.getElementById(`hint-${door}`);
 
             if (el.style.display === "block") {
-                return;
                 el.style.display = "none";
+                return;
             }
 
             el.textContent =
