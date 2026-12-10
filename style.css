@@ -79,3 +79,33 @@ select {
 .stat-value {
     color: #555;
 }
+
+.toggle-btn {
+    margin-top: 15px;
+    padding: 8px 12px;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+    background: #e5e7eb;
+}
+
+.toggle-btn:hover {
+    background: #d1d5db;
+}
+
+.statistics-content {
+    display: none;
+    margin-top: 10px;
+}
+
+.warning {
+    margin-top: 8px;
+    color: #dc2626;
+    font-weight: bold;
+    display: none;
+}
+
+select.duplicate {
+    border: 2px solid #dc2626;
+    background-color: #fef2f2;
+}

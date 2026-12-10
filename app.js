@@ -1,13 +1,106 @@
-const players = [
-    "Anna",
-    "Max",
-    "Lisa",
-    "Tom",
-    "Paul",
-    "Marie",
-    "Finn",
-    "Jan"
-];
+const supabase = window.supabase.createClient(
+    "https://fpcwvnnwxglrsyjzbfym.supabase.co",
+    "sb_publishable__ueS26CIlmjKQ2ywXfShPw_I4Z7whEU"
+);
+
+let currentUser = {
+    id: 1,
+    name: "Jessica"
+};
+
+let players = [];
+
+async function init() {
+
+    currentUser =
+        await loadCurrentUser();
+
+    if (!currentUser)
+        return;
+
+    await loadPlayers();
+
+    await loadGuesses();
+
+    document.getElementById(
+        "username"
+    ).innerText =
+        `Hallo ${currentUser.name}`;
+
+    createDoors();
+    updateProgress();
+}
+
+async function loadPlayers() {
+
+    const { data } =
+        await supabase
+            .from("players")
+            .select("*")
+            .order("name");
+
+    players = data;
+}
+
+async function loadGuesses() {
+
+    const { data } =
+        await supabase
+            .from("guesses")
+            .select("*")
+            .eq(
+                "player_id",
+                currentUser.id
+            );
+
+    data.forEach(g => {
+        userGuesses[g.door] =
+            g.guessed_player_id;
+    });
+}
+
+async function loadCurrentUser() {
+
+    console.log("Suche User", token);
+
+    const { data, error } =
+        await supabase
+            .from("players")
+            .select("*")
+            .eq("token", token)
+            .single();
+
+    console.log(data);
+    console.log(error);
+
+    if (error) {
+        alert("Ungültiger Link");
+        return null;
+    }
+
+    return data;
+}
+
+async function saveGuess(
+    playerId,
+    door,
+    guessedPlayerId
+) {
+
+    const { error } =
+        await supabase
+            .from("guesses")
+            .upsert({
+                player_id: playerId,
+                door: door,
+                guessed_player_id:
+                    guessedPlayerId
+            });
+
+    if (error) {
+        console.error(error);
+    }
+}
 
 const doorStats = {
     5: [
@@ -25,12 +118,16 @@ const doorStats = {
     ]
 };
 
+const token =
+    new URLSearchParams(
+        window.location.search
+    ).get("token");
+
 const userGuesses = {};
 
 const container = document.getElementById("doorsContainer");
 
-createDoors();
-updateProgress();
+init();
 
 function createDoors() {
 
@@ -41,7 +138,9 @@ function createDoors() {
 
         const options = players
             .map(player =>
-                `<option value="${player}">${player}</option>`
+                `<option value="${player.id}">
+                    ${player.name}
+                </option>`
             )
             .join("");
 
@@ -71,9 +170,23 @@ function createDoors() {
                 ${options}
             </select>
 
+            <div class="warning">
+                ⚠️ Diese Person wurde bereits für ein anderes Türchen ausgewählt.
+            </div>
+
             <div class="statistics">
-                <h4>Aktuelle Verteilung</h4>
-                ${statistics}
+                <button
+                    class="toggle-btn"
+                    data-door="${door}">
+                    Aktuelle Verteilung anzeigen
+                </button>
+
+                <div
+                    class="statistics-content"
+                    id="stats-${door}">
+                    ${statistics}
+                </div>
+
             </div>
         `;
 
@@ -89,9 +202,36 @@ function createDoors() {
             );
 
         });
+    document
+        .querySelectorAll(".toggle-btn")
+        .forEach(button => {
+
+            button.addEventListener("click", () => {
+
+                const door =
+                    button.dataset.door;
+
+                const content =
+                    document.getElementById(
+                        `stats-${door}`
+                    );
+
+                const isVisible =
+                    content.style.display === "block";
+
+                content.style.display =
+                    isVisible ? "none" : "block";
+
+                button.textContent =
+                    isVisible
+                        ? "Aktuelle Verteilung anzeigen"
+                        : "Aktuelle Verteilung ausblenden";
+            });
+
+        });
 }
 
-function handleGuessChanged(event) {
+async function handleGuessChanged(event) {
 
     const door =
         event.target.dataset.door;
@@ -100,12 +240,22 @@ function handleGuessChanged(event) {
         event.target.value;
 
     if (value) {
+
         userGuesses[door] = value;
+
+        await saveGuess(
+            currentUser.id,
+            Number(door),
+            Number(value)
+        );
+
     } else {
+
         delete userGuesses[door];
     }
 
     updateProgress();
+    checkDuplicates();
 }
 
 function updateProgress() {
@@ -124,4 +274,54 @@ function updateProgress() {
         "progressFill"
     ).style.width =
         `${percent}%`;
+}
+
+function checkDuplicates() {
+
+    document
+        .querySelectorAll("select")
+        .forEach(select => {
+
+            select.classList.remove("duplicate");
+
+            const warning =
+                select.parentElement
+                    .querySelector(".warning");
+
+            warning.style.display = "none";
+        });
+
+    const counts = {};
+
+    document
+        .querySelectorAll("select")
+        .forEach(select => {
+
+            if (!select.value) {
+                return;
+            }
+
+            counts[select.value] =
+                (counts[select.value] || 0) + 1;
+        });
+
+    document
+        .querySelectorAll("select")
+        .forEach(select => {
+
+            if (!select.value) {
+                return;
+            }
+
+            if (counts[select.value] > 1) {
+
+                select.classList.add("duplicate");
+
+                const warning =
+                    select.parentElement
+                        .querySelector(".warning");
+
+                warning.style.display = "block";
+            }
+        });
 }
