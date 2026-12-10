@@ -19,14 +19,12 @@ async function init() {
     }
 
     await loadPlayers();
+    await loadMyDoor();
     await loadGuesses();
     await loadStats();
     await loadHints();
 
-    document.getElementById(
-        "username"
-    ).innerText =
-        `Hallo ${currentUser.name}`;
+    renderUsername();
 
     createDoors();
     renderAllStats();
@@ -646,3 +644,128 @@ async function showResults() {
 
     document.body.appendChild(overlay);
 }
+
+let myDoor = null;
+
+async function loadMyDoor() {
+    const { data, error } =
+        await sbClient
+            .from("solutions")
+            .select("door")
+            .eq("player_id", currentUser.id);
+
+    if (error) {
+        console.error(error);
+        return;
+    }
+
+    myDoor = data?.[0]?.door ?? null;
+}
+
+function renderUsername() {
+    document.getElementById("username").innerText =
+        myDoor !== null
+            ? `Hallo ${currentUser.name} (Türchen ${myDoor})`
+            : `Hallo ${currentUser.name} (Türchen ??)`;
+}
+
+async function saveMyDoor(door) {
+
+    const query = myDoor === null
+        ? sbClient.from("solutions")
+            .insert({ door, player_id: currentUser.id })
+        : sbClient.from("solutions")
+            .update({ door })
+            .eq("player_id", currentUser.id);
+
+    const { error } = await query;
+    return error;
+}
+
+function openDoorModal() {
+
+    if (isLocked()) {
+        alert("Die Tipprunde ist beendet, das Türchen kann nicht mehr geändert werden.");
+        return;
+    }
+
+    const overlay = document.createElement("div");
+    overlay.className = "modal-overlay";
+    overlay.innerHTML = `
+        <div class="modal">
+            <button class="modal-close" aria-label="Schließen">✕</button>
+            <h2>Mein Türchen</h2>
+            <p class="muted">Welche Nummer (5 bis 24) hast du gestaltet?</p>
+
+            <input type="number" id="myDoorInput" min="5" max="24" step="1"
+                   value="${myDoor ?? ""}" class="door-input">
+
+            <div class="door-error" id="myDoorError"></div>
+
+            <div class="modal-actions">
+                <button type="button" class="toggle-btn" id="myDoorCancel">Abbrechen</button>
+                <button type="button" class="results-btn" id="myDoorSave">Speichern</button>
+            </div>
+        </div>
+    `;
+
+    document.body.appendChild(overlay);
+
+    const input = overlay.querySelector("#myDoorInput");
+    const errorEl = overlay.querySelector("#myDoorError");
+    const saveBtn = overlay.querySelector("#myDoorSave");
+
+    input.focus();
+
+    const close = () => overlay.remove();
+
+    overlay.addEventListener("click", e => {
+        if (e.target === overlay || e.target.classList.contains("modal-close")) close();
+    });
+    overlay.querySelector("#myDoorCancel").addEventListener("click", close);
+
+    async function save() {
+
+        const door = Number(input.value);
+
+        if (!Number.isInteger(door) || door < 5 || door > 24) {
+            errorEl.textContent = "Bitte eine Zahl zwischen 5 und 24 eingeben.";
+            return;
+        }
+
+        if (door === myDoor) {
+            close();
+            return;
+        }
+
+        saveBtn.disabled = true;
+        errorEl.textContent = "";
+
+        const error = await saveMyDoor(door);
+
+        if (error) {
+            saveBtn.disabled = false;
+
+            if (error.code === "23505") {
+                errorEl.textContent =
+                    "Dieses Türchen wurde bereits jemand anderem zugeordnet.";
+            } else {
+                console.error(error);
+                errorEl.textContent = "Speichern fehlgeschlagen.";
+            }
+            return;
+        }
+
+        myDoor = door;
+        renderUsername();
+        close();
+    }
+
+    saveBtn.addEventListener("click", save);
+    input.addEventListener("keydown", e => {
+        if (e.key === "Enter") save();
+    });
+}
+
+document.getElementById("editDoorBtn")
+    .addEventListener("click", openDoorModal);

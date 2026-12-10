@@ -225,3 +225,44 @@ select.wrong {
 .result.wrong {
     color: #dc3545;
 }
+
+.user-line {
+    margin: 0;
+    color: #666;
+}
+
+.edit-btn {
+    border: none;
+    background: none;
+    cursor: pointer;
+    font-size: 1rem;
+    padding: 0 4px;
+}
+
+.edit-btn:hover {
+    transform: scale(1.15);
+}
+
+.door-input {
+    width: 100%;
+    padding: 10px;
+    font-size: 1rem;
+}
+
+.door-error {
+    min-height: 1.2em;
+    margin-top: 8px;
+    color: #dc2626;
+    font-weight: bold;
+}
+
+.modal-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 16px;
+}
+
+.modal-actions .results-btn {
+    margin: 0;
+}
