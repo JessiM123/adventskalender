@@ -28,6 +28,11 @@ async function init() {
     createDoors();
     renderAllStats();
     updateProgress();
+
+    if (isLocked()) {
+        await loadSolutions();
+        applyResultColors();
+    }
 }
 
 async function loadPlayers() {
@@ -339,7 +344,7 @@ function createDoors() {
         });
     });
 
-    checkDuplicates();
+    if (!isLocked()) checkDuplicates();
 
     if (isLocked()) {
         document.querySelectorAll("select").forEach(select => {
@@ -468,6 +473,61 @@ function checkDuplicates() {
 
 function isLocked() {
     return new Date() >= DEADLINE;
+}
+
+let solutions = {};
+
+async function loadSolutions() {
+
+    const { data, error } =
+        await sbClient
+            .from("solutions")
+            .select("door, player_id");
+
+    if (error) {
+        console.error(error);
+        return;
+    }
+
+    solutions = Object.fromEntries(
+        data.map(s => [s.door, s.player_id])
+    );
+}
+
+function applyResultColors() {
+
+    const names = Object.fromEntries(
+        players.map(p => [p.id, p.name])
+    );
+
+    document.querySelectorAll("select").forEach(select => {
+
+        const door = Number(select.dataset.door);
+        const actual = solutions[door];
+
+        select.classList.remove("correct", "wrong", "duplicate");
+
+        if (actual === undefined) return;
+
+        const guessed = select.value ? Number(select.value) : null;
+        const isCorrect = guessed === actual;
+
+        select.classList.add(isCorrect ? "correct" : "wrong");
+
+        let info = select.parentElement.querySelector(".result");
+        if (!info) {
+            info = document.createElement("div");
+            info.className = "result";
+            select.after(info);
+        }
+
+        info.className = `result ${isCorrect ? "correct" : "wrong"}`;
+        info.textContent = isCorrect
+            ? "✅ Richtig!"
+            : guessed === null
+                ? `❌ Kein Tipp, richtig war ${names[actual] ?? "?"}`
+                : `❌ Richtig war ${names[actual] ?? "?"}`;
+    });
 }
 
 async function loadResults() {

@@ -199,3 +199,29 @@ select.duplicate {
     margin: 8px 0 12px;
     font-size: .95rem;
 }
+
+select.correct {
+    background: #d4edda;
+    border: 2px solid #28a745;
+    color: #155724;
+}
+
+select.wrong {
+    background: #f8d7da;
+    border: 2px solid #dc3545;
+    color: #721c24;
+}
+
+.result {
+    margin-top: 6px;
+    font-size: .95rem;
+    font-weight: bold;
+}
+
+.result.correct {
+    color: #28a745;
+}
+
+.result.wrong {
+    color: #dc3545;
+}
