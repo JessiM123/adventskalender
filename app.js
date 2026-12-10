@@ -4,6 +4,7 @@ const sbClient = window.supabase.createClient(
 );
 
 const DEADLINE = new Date("2026-12-25T00:00:00+01:00");
+const MIN_DOOR = 5
 
 let players = [];
 
@@ -217,7 +218,7 @@ function visibleUntilDoor() {
 
 function createDoors() {
     const maxDoor = visibleUntilDoor();
-    for (let door = 5; door <= maxDoor; door++) {
+    for (let door = MIN_DOOR; door <= maxDoor; door++) {
 
         const card = document.createElement("div");
         card.className = "card";
@@ -244,8 +245,7 @@ function createDoors() {
 
         card.innerHTML = `
             <h2>
-                <button type="button" class="gift-btn" data-door="${door}"
-                        aria-label="Hinweis anzeigen">🎁</button>
+                <button type="button" class="gift-btn" data-door="${door}" aria-label="Hinweis anzeigen">🎁</button>
                 Türchen ${door}
             </h2>
             <div class="hint" id="hint-${door}"></div>
@@ -332,14 +332,11 @@ function createDoors() {
             const door = btn.dataset.door;
             const el = document.getElementById(`hint-${door}`);
 
-            if (el.style.display === "block") {
-                el.style.display = "none";
-                return;
+            const visible = el.style.display === "block";
+            if (!visible) {
+                el.textContent = `💡 ${hints[door] ?? "Für dieses Türchen gibt es noch keine Beschreibung."}`;
             }
-
-            el.textContent =
-                `💡 ${hints[door] ?? "Für dieses Türchen gibt es noch keine Beschreibung."}`;
-            el.style.display = "block";
+            el.style.display = visible ? "none" : "block";
         });
     });
 
