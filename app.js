@@ -18,6 +18,7 @@ async function init() {
     await loadPlayers();
     await loadGuesses();
     await loadStats();
+    await loadHints();
 
     document.getElementById(
         "username"
@@ -140,6 +141,25 @@ async function loadStats() {
     }
 }
 
+let hints = {};
+
+async function loadHints() {
+
+    const { data, error } =
+        await sbClient
+            .from("hints")
+            .select("door, description");
+
+    if (error) {
+        console.error(error);
+        return;
+    }
+
+    hints = Object.fromEntries(
+        data.map(h => [h.door, h.description])
+    );
+}
+
 function renderStats(door) {
 
     const el = document.getElementById(`stats-${door}`);
@@ -205,7 +225,12 @@ function createDoors() {
                 .join("");
 
         card.innerHTML = `
-            <h2>🎁 Türchen ${door}</h2>
+            <h2>
+                <button type="button" class="gift-btn" data-door="${door}"
+                        aria-label="Hinweis anzeigen">🎁</button>
+                Türchen ${door}
+            </h2>
+            <div class="hint" id="hint-${door}"></div>
 
             <label>
                 Mein Tipp
@@ -282,6 +307,22 @@ function createDoors() {
         if (saved) {
             select.value = String(saved);
         }
+    });
+    document.querySelectorAll(".gift-btn").forEach(btn => {
+        btn.addEventListener("click", () => {
+
+            const door = btn.dataset.door;
+            const el = document.getElementById(`hint-${door}`);
+
+            if (el.style.display === "block") {
+                el.style.display = "none";
+                return;
+            }
+
+            el.textContent =
+                `💡 ${hints[door] ?? "Für dieses Türchen gibt es noch keine Beschreibung."}`;
+            el.style.display = "block";
+        });
     });
 
     checkDuplicates();

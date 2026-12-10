@@ -176,3 +176,26 @@ select.duplicate {
 .ranking li.winner {
     font-weight: bold;
 }
+
+.gift-btn {
+    border: none;
+    background: none;
+    font-size: inherit;
+    padding: 0;
+    cursor: pointer;
+    transition: transform .15s;
+}
+
+.gift-btn:hover {
+    transform: rotate(-10deg) scale(1.15);
+}
+
+.hint {
+    display: none;
+    background: #fff8e1;
+    border-left: 4px solid #f5b800;
+    border-radius: 6px;
+    padding: 8px 12px;
+    margin: 8px 0 12px;
+    font-size: .95rem;
+}
