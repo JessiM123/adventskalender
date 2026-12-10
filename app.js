@@ -12,8 +12,10 @@ async function init() {
     currentUser =
         await loadCurrentUser();
 
-    if (!currentUser)
+    if (!currentUser) {
+        alert("UNKNOWN USER")
         return;
+    }
 
     await loadPlayers();
     await loadGuesses();
@@ -74,8 +76,6 @@ async function loadCurrentUser() {
             .select("*")
             .eq("token", token);
 
-    console.log(result);
-
     return result.data?.[0];
 }
 
@@ -121,7 +121,6 @@ async function loadStats() {
             players.map(p => [p.id, p.name])
         );
 
-    // door -> { playerId: anzahl }
     const counts = {};
 
     data.forEach(g => {
@@ -334,8 +333,8 @@ function createDoors() {
             const el = document.getElementById(`hint-${door}`);
 
             if (el.style.display === "block") {
-                el.style.display = "none";
                 return;
+                el.style.display = "none";
             }
 
             el.textContent =
