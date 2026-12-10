@@ -36,6 +36,10 @@ async function init() {
     }
 }
 
+function isAdmin() {
+    return currentUser?.id === 1;
+}
+
 async function loadPlayers() {
 
     const { data } =
@@ -243,10 +247,12 @@ function createDoors() {
 
         card.innerHTML = `
             <h2>
-                <button type="button" class="gift-btn" data-door="${door}" aria-label="Hinweis anzeigen">🎁</button>
+                <button type="button" class="gift-btn" data-door="${door}"
+                        aria-label="Hinweis anzeigen">🎁</button>
                 Türchen ${door}
             </h2>
-            <div class="hint" id="hint-${door}"></div>
+            <div class="hint" id="hint-${door}">
+            </div>
 
             <label>
                 Mein Tipp
@@ -331,11 +337,13 @@ function createDoors() {
             const el = document.getElementById(`hint-${door}`);
 
             const visible = el.style.display === "block";
-            if (!visible) {
-                el.textContent = `💡 ${hints[door] ?? "Für dieses Türchen gibt es noch keine Beschreibung."}`;
-            }
+            if (!visible) renderHint(door);
             el.style.display = visible ? "none" : "block";
         });
+    });
+    document.querySelectorAll(".hint-edit-btn").forEach(btn => {
+        btn.addEventListener("click", () =>
+            openHintModal(Number(btn.dataset.door)));
     });
 
     if (!isLocked()) checkDuplicates();
@@ -356,6 +364,28 @@ function createDoors() {
         btn.textContent = "🏆 Auswertung anzeigen";
         btn.addEventListener("click", showResults);
         container.before(btn);
+    }
+}
+
+function renderHint(door) {
+    const el = document.getElementById(`hint-${door}`);
+    if (!el) return;
+
+    el.textContent = "";
+
+    const text = document.createElement("span");
+    text.textContent =
+        `💡 ${hints[door] ?? "Für dieses Türchen gibt es noch keine Beschreibung."}`;
+    el.appendChild(text);
+
+    if (isAdmin()) {
+        const edit = document.createElement("button");
+        edit.type = "button";
+        edit.className = "hint-edit-btn";
+        edit.setAttribute("aria-label", "Hinweis bearbeiten");
+        edit.textContent = "✏️";
+        edit.addEventListener("click", () => openHintModal(Number(door)));
+        el.appendChild(edit);
     }
 }
 
@@ -769,3 +799,85 @@ function openDoorModal() {
 
 document.getElementById("editDoorBtn")
     .addEventListener("click", openDoorModal);
+
+async function saveHint(door, description) {
+
+    if (description === "") {
+        const { error } = await sbClient
+            .from("hints")
+            .delete()
+            .eq("door", door);
+        return error;
+    }
+
+    const { error } = await sbClient
+        .from("hints")
+        .upsert({ door, description }, { onConflict: "door" });
+
+    return error;
+}
+
+function openHintModal(door) {
+    if (!isAdmin()) return;
+
+    const overlay = document.createElement("div");
+    overlay.className = "modal-overlay";
+    overlay.innerHTML = `
+        <div class="modal">
+            <button class="modal-close" aria-label="Schließen">✕</button>
+            <h2>Hinweis zu Türchen ${door}</h2>
+
+            <textarea id="hintInput" class="hint-input" rows="5"></textarea>
+
+            <div class="door-error" id="hintError"></div>
+
+            <div class="modal-actions">
+                <button type="button" class="toggle-btn" id="hintCancel">Abbrechen</button>
+                <button type="button" class="results-btn" id="hintSave">Speichern</button>
+            </div>
+        </div>
+    `;
+
+    document.body.appendChild(overlay);
+
+    const input = overlay.querySelector("#hintInput");
+    const errorEl = overlay.querySelector("#hintError");
+    const saveBtn = overlay.querySelector("#hintSave");
+
+    input.value = hints[door] ?? "";   // value statt innerHTML, damit Sonderzeichen sicher sind
+    input.focus();
+
+    const close = () => overlay.remove();
+
+    overlay.addEventListener("click", e => {
+        if (e.target === overlay || e.target.classList.contains("modal-close")) close();
+    });
+    overlay.querySelector("#hintCancel").addEventListener("click", close);
+
+    saveBtn.addEventListener("click", async () => {
+
+        const text = input.value.trim();
+
+        saveBtn.disabled = true;
+        errorEl.textContent = "";
+
+        const error = await saveHint(door, text);
+
+        if (error) {
+            console.error(error);
+            errorEl.textContent = "Speichern fehlgeschlagen.";
+            saveBtn.disabled = false;
+            return;
+        }
+
+        if (text === "") delete hints[door];
+        else hints[door] = text;
+
+        const el = document.getElementById(`hint-${door}`);
+        if (el && el.style.display === "block") {
+            renderHint(door);
+        }
+
+        close();
+    });
+}

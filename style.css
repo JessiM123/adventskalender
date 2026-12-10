@@ -266,3 +266,24 @@ select.wrong {
 .modal-actions .results-btn {
     margin: 0;
 }
+
+.hint-edit-btn {
+    border: none;
+    background: none;
+    cursor: pointer;
+    font-size: .9rem;
+    padding: 0 4px;
+    margin-left: 6px;
+}
+
+.hint-edit-btn:hover {
+    transform: scale(1.15);
+}
+
+.hint-input {
+    width: 100%;
+    padding: 10px;
+    font-size: 1rem;
+    font-family: inherit;
+    resize: vertical;
+}
