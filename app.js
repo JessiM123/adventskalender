@@ -197,9 +197,23 @@ const container = document.getElementById("doorsContainer");
 
 init();
 
-function createDoors() {
+function visibleUntilDoor() {
 
-    for (let door = 5; door <= 24; door++) {
+    const [y, m, d] =
+        new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Berlin" })
+            .format(new Date())          // z. B. "2026-12-10"
+            .split("-")
+            .map(Number);
+
+    if (y > 2026) return 24;                 // nach dem Spieljahr: alles
+    if (y < 2026 || m < 12) return 0;        // vor dem Dezember: nichts
+
+    return Math.min(d, 24);
+}
+
+function createDoors() {
+    const maxDoor = visibleUntilDoor();
+    for (let door = 5; door <= maxDoor; door++) {
 
         const card = document.createElement("div");
         card.className = "card";
