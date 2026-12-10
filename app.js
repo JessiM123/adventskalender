@@ -1,3 +1,5 @@
+alert("ICH BIN DIE RICHTIGE APPJS");
+
 const supabase = window.supabase.createClient(
     "https://fpcwvnnwxglrsyjzbfym.supabase.co",
     "sb_publishable__ueS26CIlmjKQ2ywXfShPw_I4Z7whEU"
