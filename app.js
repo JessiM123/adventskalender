@@ -605,10 +605,25 @@ async function loadResults() {
             return { door: door_n, guessers };
         });
 
+    // Türchen, bei denen ich getippt wurde, obwohl sie nicht von mir sind
+    const pickCounts = {};
+    guesses
+        .filter(g =>
+            g.guessed_player_id === currentUser.id &&
+            solutions[g.door] !== currentUser.id)
+        .forEach(g => {
+            pickCounts[g.door] = (pickCounts[g.door] || 0) + 1;
+        });
+
+    const myOtherPicks = Object.entries(pickCounts)
+        .map(([door, count]) => ({ door: Number(door), count }))
+        .sort((a, b) => b.count - a.count || a.door - b.door);
+
     return {
         solved: Object.keys(solutions).length,
         myCorrectDoors,
         myDoors,
+        myOtherPicks,   // neu
         ranking
     };
 }
@@ -643,6 +658,11 @@ async function showResults() {
             ${p.name}: ${p.correct}
         </li>`).join("");
 
+    const otherPicksHtml = r.myOtherPicks.length
+        ? r.myOtherPicks.map(p => `
+            <li>Türchen ${p.door} (${p.count}x)</li>`).join("")
+        : "<li>Bei keinem anderen Türchen wurdest du getippt.</li>";
+
     const overlay = document.createElement("div");
     overlay.className = "modal-overlay";
     overlay.innerHTML = `
@@ -659,6 +679,9 @@ async function showResults() {
 
             <h3>Wer hat mich erraten?</h3>
             <ul>${myDoorsHtml}</ul>
+
+            <h3>Wo wurde ich sonst noch getippt?</h3>
+            <ul>${otherPicksHtml}</ul>
 
             <h3>Rangliste</h3>
             <p>Beste${winners.length > 1 ? "n" : "r"}: <strong>${winners.join(", ")}</strong> mit ${top} Treffern</p>
